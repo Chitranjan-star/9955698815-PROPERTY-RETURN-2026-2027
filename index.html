@@ -509,18 +509,27 @@
   // "I, ___" -> Name of Employee | "belonging to ___" -> Department | "presently working as ___" -> Place
   // Agar aap neeche wale box ko khud badal dein to wo copy ruk jata hai; box khali karne par phir se chalu.
   const SYNC_PAIRS = [['nameTop', 'nameSign'], ['serviceTop', 'deptSign'], ['workTop', 'placeSign']];
+  // Place mein bracket ( ) / [ ] ke andar ka hissa nahi aayega (bracket adhoora ho tab bhi hat jata hai)
+  function stripBrackets(t) {
+    return String(t).replace(/\([^)]*(\)|$)/g, ' ').replace(/\[[^\]]*(\]|$)/g, ' ').replace(/\s{2,}/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+  const SYNC_XFORM = { workTop: stripBrackets };
+  const syncVal = (srcId, text) => SYNC_XFORM[srcId] ? SYNC_XFORM[srcId](text) : text;
   function syncFrom(el) {
     SYNC_PAIRS.forEach(([src, dst]) => {
       const S = document.getElementById(src), D = document.getElementById(dst);
       if (!S || !D) return;
-      if (el === S && D.dataset.touched !== '1') D.textContent = S.textContent;
+      if (el === S && D.dataset.touched !== '1') D.textContent = syncVal(src, S.textContent);
       if (el === D) D.dataset.touched = D.textContent.trim() ? '1' : '0';
     });
   }
   function recomputeSyncFlags() {
     SYNC_PAIRS.forEach(([src, dst]) => {
       const S = document.getElementById(src), D = document.getElementById(dst);
-      if (S && D) D.dataset.touched = (D.textContent.trim() && D.textContent !== S.textContent) ? '1' : '0';
+      if (!S || !D) return;
+      const want = syncVal(src, S.textContent);
+      if (D.textContent === S.textContent && D.textContent !== want) D.textContent = want;
+      D.dataset.touched = (D.textContent.trim() && D.textContent !== want) ? '1' : '0';
     });
   }
 
@@ -808,17 +817,17 @@
   // ---------- 9) Table dropdowns: har cell mein Description ke hisaab se list, sabse pehle NIL ----------
   const L = (...items) => ['NIL'].concat(items);
   const BANKS = ['STATE BANK OF INDIA (SBI)', 'PUNJAB NATIONAL BANK (PNB)', 'BANK OF INDIA', 'BANK OF BARODA', 'CANARA BANK', 'UNION BANK OF INDIA', 'CENTRAL BANK OF INDIA', 'INDIAN BANK', 'DAKSHIN BIHAR GRAMIN BANK', 'UTTAR BIHAR GRAMIN BANK', 'INDIA POST PAYMENTS BANK', 'HDFC BANK', 'ICICI BANK', 'AXIS BANK'];
-  const AMT = L('RS. ');
+  const AMT = L('Rs:-');
 
   // Page 1 - Movable assets (7 rows x 5 columns, har column mein ek hi list)
   const P1 = [
-    L('CASH IN HAND - RS. '),
-    L(...BANKS.map(b => b + ' - RS. '), 'NON-BANKING FINANCIAL COMPANY - RS. '),
-    L('SHARES - RS. ', 'MUTUAL FUND - RS. ', 'BONDS - RS. ', 'DEBENTURES - RS. '),
-    L('LIC POLICY - RS. ', 'POST OFFICE SAVINGS - RS. ', 'NSC - RS. ', 'KVP - RS. ', 'PPF - RS. ', 'NPS (PRAN) - RS. ', 'GPF - RS. ', 'SUKANYA SAMRIDDHI - RS. ', 'OTHER INSURANCE POLICY - RS. '),
+    L('CASH IN HAND - Rs:-'),
+    L(...BANKS.map(b => b + ' - Rs:-'), 'NON-BANKING FINANCIAL COMPANY - Rs:-'),
+    L('SHARES - Rs:-', 'MUTUAL FUND - Rs:-', 'BONDS - Rs:-', 'DEBENTURES - Rs:-'),
+    L('LIC POLICY - Rs:-', 'POST OFFICE SAVINGS - Rs:-', 'NSC - Rs:-', 'KVP - Rs:-', 'PPF - Rs:-', 'NPS (PRAN) - Rs:-', 'GPF - Rs:-', 'SUKANYA SAMRIDDHI - Rs:-', 'OTHER INSURANCE POLICY - Rs:-'),
     L('MOTORCYCLE', 'SCOOTER', 'CAR', 'TRACTOR', 'E-RICKSHAW', 'CYCLE'),
     L('GOLD', 'SILVER', 'GOLD & SILVER'),
-    L('CLAIMS / INTERESTS - RS. ', 'HOUSEHOLD GOODS - RS. ', 'LOAN GIVEN TO OTHERS - RS. ')
+    L('CLAIMS / INTERESTS - Rs:-', 'HOUSEHOLD GOODS - Rs:-', 'LOAN GIVEN TO OTHERS - Rs:-')
   ];
   // Page 2 - Immovable assets (5 rows x 5 columns)
   const P2A = [
@@ -826,7 +835,7 @@
     L('PLOT (SELF-PURCHASED)', 'ANCESTRAL PLOT', 'JOINT OWNERSHIP'),
     L('RESIDENTIAL BUILDING', 'COMMERCIAL BUILDING', 'SHOP'),
     L('HOUSE (SELF-BUILT)', 'ANCESTRAL HOUSE', 'FLAT / APARTMENT'),
-    L('INTEREST IN PROPERTY - RS. ', 'SHARE IN JOINT FAMILY PROPERTY - ')
+    L('INTEREST IN PROPERTY - Rs:-', 'SHARE IN JOINT FAMILY PROPERTY - ')
   ];
   // Page 2 - Liabilities (5 rows x 2 columns: [Name & address], [Amount])
   const P2B = [
@@ -866,7 +875,7 @@
   // ---- Jin rows mein Description "naap (measurement) + keemat (value)" puchhta hai ----
   const U_LAND = ['DECIMAL', 'KATHA', 'DHUR', 'BIGHA', 'ACRE (EKAD)', 'HECTARE'];
   const U_BLDG = ['SQ. FT.', 'SQ. METER', 'DECIMAL', 'KATHA', 'DHUR'];
-  const F_VAL = { type: 'money', label: 'Keemat (Value) - RS.', prefix: 'VALUE: ' };
+  const F_VAL = { type: 'money', label: 'Keemat (Value) - Rs:-', prefix: 'VALUE: ' };
   const landSpec = (locPrefix, snoPrefix, snoLabel, units) => ({ fields: [
     { type: 'text', label: 'Gaon / Jagah (Location)', prefix: locPrefix },
     { type: 'text', label: snoLabel, prefix: snoPrefix },
@@ -876,9 +885,9 @@
   const B_JEWEL = { fields: [ { type: 'measure', label: 'Vajan (Weight)', prefix: 'WEIGHT: ', units: JU }, F_VAL ] };
   const B_GOLD_SILVER = { noLabel: true, fields: [
     { type: 'measure', label: 'GOLD - Vajan (Weight)', prefix: 'GOLD WEIGHT: ', units: JU },
-    { type: 'money', label: 'GOLD - Keemat (Value) - RS.', prefix: 'GOLD VALUE: ' },
+    { type: 'money', label: 'GOLD - Keemat (Value) - Rs:-', prefix: 'GOLD VALUE: ' },
     { type: 'measure', label: 'SILVER - Vajan (Weight)', prefix: 'SILVER WEIGHT: ', units: JU },
-    { type: 'money', label: 'SILVER - Keemat (Value) - RS.', prefix: 'SILVER VALUE: ' } ] };
+    { type: 'money', label: 'SILVER - Keemat (Value) - Rs:-', prefix: 'SILVER VALUE: ' } ] };
   const B_VEHICLE = { fields: [
     { type: 'text', label: 'Company / Model (Make)', prefix: 'MAKE/MODEL: ' },
     { type: 'text', label: 'Registration No.', prefix: 'REG. NO.: ' },
@@ -890,7 +899,7 @@
   attachBuild('.table-p1', 4, B_VEHICLE);
   attachBuild('.table-p1', 5, B_JEWEL);
   (function () { const tr = document.querySelectorAll('.table-p1 tr')[6]; if (tr) tr.querySelectorAll('td[contenteditable="true"]').forEach(c => { c._buildBoth = B_GOLD_SILVER; }); })();
-  // Liabilities ke amount column: sirf number likhne par bhi RS.x/- ban jaye
+  // Liabilities ke amount column: sirf number likhne par bhi Rs:-x/- ban jaye
   ['.table-p2-b', '.table-p3'].forEach(sel => document.querySelectorAll(sel + ' tr').forEach(tr => {
     const tds = tr.querySelectorAll('td[contenteditable="true"]'); if (tds[1]) tds[1]._money = true;
   }));
@@ -996,10 +1005,10 @@
   }
 
   // ---------- Measurement + value wale rows: pehle prakar chunein, phir naap/keemat - sab ek hi cell mein ----------
-  function fmtMoney(v) { const n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? String(v).trim().toUpperCase() : 'RS.' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 }) + '/-'; }
-  // Cell ke aakhir mein likhi rakam ko RS.1,20,000/- format mein badalta hai
+  function fmtMoney(v) { const n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? String(v).trim().toUpperCase() : 'Rs:-' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 }) + '/-'; }
+  // Cell ke aakhir mein likhi rakam ko Rs:-1,20,000/- format mein badalta hai
   function fixMoneyText(t) {
-    return t.replace(/RS\.?\s*([\d,]*\d(?:\.\d+)?)\s*(?:\/-)?\s*$/i, (m, num) => fmtMoney(num));
+    return t.replace(/\bRS\s*[.:]?\s*-?\s*([\d,]*\d(?:\.\d+)?)\s*(?:\/-)?\s*$/i, (m, num) => fmtMoney(num));
   }
   function formatMoneyCell(c) {
     let t = c.textContent.replace(/\u00A0/g, ' ').trim();
@@ -1088,8 +1097,8 @@
     if (!name) return;
     name = name.toUpperCase().replace(/\s+/g, ' ');
     // Agar is list ke saare options " - RS. " par khatam hote hain to wahi lagaa dein
-    const suf = c._opts.slice(1).every(o => o.endsWith(' - RS. ')) ? ' - RS. ' : '';
-    if (suf && !/RS\.\s*$/.test(name)) name += suf;
+    const suf = c._opts.slice(1).every(o => o.endsWith(' - Rs:-')) ? ' - Rs:-' : '';
+    if (suf && !/RS\s*[.:]-?\s*$/i.test(name)) name += suf;
     const exists = getList(c).some(o => o.trim().toUpperCase() === name.trim().toUpperCase());
     if (!exists) {
       if (!store.customOpts[c._key]) store.customOpts[c._key] = [];
