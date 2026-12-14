@@ -55,7 +55,7 @@
   
   /* Tables */
   table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 13px; table-layout: fixed; }
-  th, td { border: 1px solid #000; padding: 4px; vertical-align: middle; text-align: center; word-wrap: break-word; }
+  th, td { border: 1px solid #000; padding: 4px; vertical-align: middle; text-align: center; word-wrap: normal; overflow-wrap: normal; word-break: normal; hyphens: none; }
   th { font-weight: bold; }
   
   .col-desc { text-align: left !important; width: 22%; padding-left: 6px; }
@@ -105,6 +105,18 @@
 
   /* ==================== SAB BHARA HUA DATA BOLD ==================== */
   [contenteditable="true"] { font-weight: bold !important; }
+
+  /* ==================== TEXT SIZE (bhare hue text ka size bada/chhota) + shabd kabhi beech se nahi tootega ==================== */
+  [contenteditable="true"]:not(.dob-box) {
+    font-size: calc(1em * var(--ts, 1) * var(--fs, 1) * var(--af, 1));
+    word-wrap: normal; overflow-wrap: normal; word-break: normal; hyphens: none;
+  }
+  [contenteditable="true"].fs-last { box-shadow: 0 0 0 2px #e67e22; }
+  .pdf-export-mode [contenteditable="true"].fs-last { box-shadow: none !important; }
+  @media print { [contenteditable="true"].fs-last { box-shadow: none !important; } }
+  .fs-grp { display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #0a3d62; border-radius: 6px; padding: 3px 6px; font-size: 13px; font-weight: bold; }
+  .toolbar .btn-fs { background-color: #0a3d62; padding: 6px 11px; min-width: 38px; }
+  .fs-val { min-width: 44px; text-align: center; font-size: 13px; font-weight: bold; }
 
   /* ==================== TABLE DROPDOWNS (NIL first) ==================== */
   td[data-opts] { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%230a3d62'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 3px bottom 3px; }
@@ -212,7 +224,22 @@
     <button class="btn btn-backup" onclick="document.getElementById('restoreInput').click()">Backup Wapas Layein</button>
     <input type="file" id="restoreInput" accept=".json,application/json" style="display:none" onchange="restoreFile(this)">
   </div>
-  <div class="tb-tip">Tip: Type karein - Enter dabane par agle box mein jayega. Date mein sirf number type karein, / apne aap lagega. Data apne aap save hota hai; ek teacher ka form poora hone par "Naya Teacher Add Karein" dabayein.</div>
+  <div class="tb-row">
+    <span class="tb-lbl">Text Size:</span>
+    <span class="fs-grp">Chuna hua box
+      <button type="button" class="btn btn-fs" onmousedown="event.preventDefault()" onclick="sizeBox(-1)">A&minus;</button>
+      <span class="fs-val" id="fsBoxLbl">100%</span>
+      <button type="button" class="btn btn-fs" onmousedown="event.preventDefault()" onclick="sizeBox(1)">A+</button>
+      <button type="button" class="btn btn-fs" onmousedown="event.preventDefault()" onclick="sizeBox(0)">Reset</button>
+    </span>
+    <span class="fs-grp">Poora form
+      <button type="button" class="btn btn-fs" onmousedown="event.preventDefault()" onclick="sizeAll(-1)">A&minus;</button>
+      <span class="fs-val" id="fsAllLbl">100%</span>
+      <button type="button" class="btn btn-fs" onmousedown="event.preventDefault()" onclick="sizeAll(1)">A+</button>
+      <button type="button" class="btn btn-fs" onmousedown="event.preventDefault()" onclick="sizeAll(0)">Reset</button>
+    </span>
+  </div>
+  <div class="tb-tip">Tip: Text bada-chhota karne ke liye pehle kisi box mein tap karein, phir A+ / A&minus; dabayein. Type karein - Enter dabane par agle box mein jayega. Date mein sirf number type karein, / apne aap lagega. Data apne aap save hota hai; ek teacher ka form poora hone par "Naya Teacher Add Karein" dabayein.</div>
 </div>
 <div id="optMenu"></div>
 <div id="busyOverlay"><div id="busyText">Please wait...</div></div>
@@ -630,6 +657,8 @@
   function captureCurrent() {
     const t = getCurrent(); if (!t) return;
     t.fields = allFields().map(f => f.textContent);
+    t.sizes = allFields().map(f => +f.dataset.fs || 100);
+    t.gscale = gScale;
     t.year = yearSel.value === '__add__' ? lastYear : yearSel.value;
     t.name = nameTopEl.textContent.trim();
     t.ageAuto = ageFieldEl.dataset.auto === '1';
@@ -638,10 +667,12 @@
     if (t.year && !allYears().includes(t.year)) { store.years.push(t.year); }
     buildYearOptions();
     yearSel.value = t.year || currentFY(); lastYear = yearSel.value; syncYearPrint();
-    allFields().forEach((el, i) => { el.textContent = (t.fields && t.fields[i]) || ''; el.style.background = ''; });
+    allFields().forEach((el, i) => { el.textContent = (t.fields && t.fields[i]) || ''; el.style.background = ''; setFieldSize(el, (t.sizes && t.sizes[i]) || 100); });
+    setGlobalScale(t.gscale || 100);
     ageFieldEl.dataset.auto = t.ageAuto ? '1' : '0';
     recomputeSyncFlags();
     dobChanged();
+    fitAll(); updateSizeLabels();
     if (typeof hideOptMenu === 'function') hideOptMenu();
   }
 
@@ -706,7 +737,7 @@
   }
   function addTeacher() {
     saveNow();
-    const cur = getCurrent(); const t = blankTeacher(); t.year = cur.year;
+    const cur = getCurrent(); const t = blankTeacher(); t.year = cur.year; t.gscale = cur.gscale || 100;
     // Same school ki common details (Place, Date, Department) naye form mein copy
     allFields().forEach((el, i) => { if (el.dataset.share) t.fields[i] = el.textContent; });
     store.teachers.push(t); store.currentId = t.id;
@@ -723,7 +754,7 @@
   }
   function clearAll() {
     if (!confirm('Is teacher ka pura form saaf karna chahte hain?')) return;
-    const t = getCurrent(); t.fields = []; t.name = ''; t.ageAuto = false;
+    const t = getCurrent(); t.fields = []; t.sizes = []; t.name = ''; t.ageAuto = false;
     applyTeacher(t); saveNow();
   }
 
@@ -1159,6 +1190,57 @@
     document.querySelectorAll('td[data-opts]').forEach(c => { if (!c.textContent.trim()) { c.textContent = 'NIL'; n++; } });
     hideOptMenu(); saveNow(); setStatus('\u2714 ' + n + ' cells mein NIL bhara', true);
   }
+
+  // ---------- 10) Text size (chuna hua box / poora form) + auto-fit taaki shabd na toote ----------
+  let gScale = 100, lastField = null;
+  const FS_MIN = 50, FS_MAX = 200, FS_STEP = 10;
+  const sizable = el => !!(el && el.matches && el.matches('[contenteditable="true"]') && !el.classList.contains('dob-box'));
+  const clampPct = v => Math.max(FS_MIN, Math.min(FS_MAX, v));
+  function setFieldSize(el, pct) {
+    if (!sizable(el)) return;
+    pct = clampPct(pct);
+    if (pct === 100) { delete el.dataset.fs; el.style.removeProperty('--fs'); }
+    else { el.dataset.fs = pct; el.style.setProperty('--fs', pct / 100); }
+  }
+  function setGlobalScale(p) {
+    gScale = clampPct(p);
+    document.documentElement.style.setProperty('--ts', gScale / 100);
+  }
+  function updateSizeLabels() {
+    const a = document.getElementById('fsAllLbl'), b = document.getElementById('fsBoxLbl');
+    if (a) a.textContent = gScale + '%';
+    if (b) b.textContent = sizable(lastField) ? ((+lastField.dataset.fs || 100) + '%') : '--';
+  }
+  function markLast(el) {
+    document.querySelectorAll('.fs-last').forEach(x => x.classList.remove('fs-last'));
+    lastField = el; if (el) el.classList.add('fs-last');
+    updateSizeLabels();
+  }
+  document.addEventListener('focusin', e => { if (sizable(e.target)) markLast(e.target); });
+  function sizeBox(dir) {
+    if (!sizable(lastField)) { setStatus('Pehle kisi box mein tap karein', true); return; }
+    const cur = +lastField.dataset.fs || 100;
+    setFieldSize(lastField, dir === 0 ? 100 : cur + dir * FS_STEP);
+    autoFit(lastField); updateSizeLabels(); scheduleSave();
+  }
+  function sizeAll(dir) {
+    setGlobalScale(dir === 0 ? 100 : gScale + dir * FS_STEP);
+    fitAll(); updateSizeLabels(); scheduleSave();
+  }
+  // Table ke cell/header mein koi shabd cell se chauda ho to font thoda chhota (shabd tootega nahi)
+  function autoFit(el) {
+    if (!sizable(el)) return;
+    const host = el.closest('td, th'); if (!host) return;
+    el.style.removeProperty('--af');
+    let af = 1, guard = 0;
+    while (host.scrollWidth > host.clientWidth + 1 && af > 0.5 && guard++ < 12) {
+      af -= 0.05; el.style.setProperty('--af', af.toFixed(2));
+    }
+  }
+  function fitAll() { allFields().forEach(autoFit); }
+  let fitTimer = null;
+  new MutationObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(fitAll, 60); })
+    .observe(document.body, { childList: true, characterData: true, subtree: true });
 
   // ---------- Start ----------
   loadStore();
