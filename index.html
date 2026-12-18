@@ -116,6 +116,18 @@
   @media print { [contenteditable="true"].fs-last { box-shadow: none !important; } }
   .fs-grp { display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #0a3d62; border-radius: 6px; padding: 3px 6px; font-size: 13px; font-weight: bold; }
   .toolbar .btn-fs { background-color: #0a3d62; padding: 6px 11px; min-width: 38px; }
+  .opt-item.sel { background: #e8f8f0; font-weight: bold; }
+  .opt-item.sel::before { content: '\2714'; color: #1e8449; margin-right: 6px; }
+  .opt-have { padding: 6px 8px; background: #fff8e1; border-bottom: 1px solid #f0d98c; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; text-transform: none; }
+  .opt-have-lbl { font-size: 12px; font-weight: bold; color: #7d5a00; width: 100%; }
+  .opt-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #c9a227; border-radius: 14px; padding: 3px 4px 3px 10px; font-size: 13px; font-weight: bold; max-width: 100%; }
+  .opt-chip button { border: 0; background: #c0392b; color: #fff; border-radius: 50%; width: 22px; height: 22px; line-height: 20px; font-size: 12px; font-weight: bold; cursor: pointer; padding: 0; flex: none; }
+  .opt-unsel { background: #c0392b; color: #fff; border: 0; border-radius: 5px; padding: 8px 10px; font-size: 13px; font-weight: bold; cursor: pointer; }
+  .opt-fill .opt-btns { display: flex; gap: 8px; margin-top: 2px; }
+  .opt-fill .opt-btns .opt-go { flex: 1; margin-top: 0; }
+  .opt-fill { background: #f4f9ff; border-left: 4px solid #1e8449; border-bottom: 1px solid #cfe3f3; margin: 0; }
+  .opt-fill .opt-go { margin-top: 2px; }
+  .toolbar .btn.btn-import { background-color: #16a085; }
   .fs-val { min-width: 44px; text-align: center; font-size: 13px; font-weight: bold; }
 
   /* ==================== TABLE DROPDOWNS (NIL first) ==================== */
@@ -226,6 +238,8 @@
     <button class="btn btn-backup" onclick="backupDownload()">Backup Download (JSON)</button>
     <button class="btn btn-backup" onclick="document.getElementById('restoreInput').click()">Backup Wapas Layein</button>
     <input type="file" id="restoreInput" accept=".json,application/json" style="display:none" onchange="restoreFile(this)">
+    <button class="btn btn-import" onclick="document.getElementById('importInput').click()">&#128196; PDF / Photo Se Data Upload (Auto Fill)</button>
+    <input type="file" id="importInput" accept="application/pdf,image/*" multiple style="display:none" onchange="importFiles(this)">
   </div>
   <div class="tb-row">
     <span class="tb-lbl">Text Size:</span>
@@ -429,7 +443,7 @@
       <div class="sign-image-box"><img id="authSignImg" alt="Sign"></div>
       <div style="margin-bottom: 5px;">Signature ..................................................</div>
       <div>Name of Employee: <span class="fill-blank" id="nameSign" contenteditable="true" style="font-weight: bold; min-width: 180px;"></span></div>
-      <div>Designation: <span class="fill-blank" contenteditable="true" style="min-width: 150px;"></span></div>
+      <div>Designation: <span class="fill-blank" id="designSign" contenteditable="true" style="min-width: 150px;"></span></div>
       <div>Department: <span class="fill-blank" id="deptSign" contenteditable="true" style="min-width: 180px;"></span></div>
     </div>
   </div>
@@ -538,18 +552,40 @@
   // ---------- Upar ke paragraph se neeche ke boxes mein apne aap copy ----------
   // "I, ___" -> Name of Employee | "belonging to ___" -> Department | "presently working as ___" -> Place
   // Agar aap neeche wale box ko khud badal dein to wo copy ruk jata hai; box khali karne par phir se chalu.
-  const SYNC_PAIRS = [['nameTop', 'nameSign'], ['serviceTop', 'deptSign'], ['workTop', 'placeSign']];
-  // Place mein bracket ( ) / [ ] ke andar ka hissa nahi aayega (bracket adhoora ho tab bhi hat jata hai)
+  const SYNC_PAIRS = [['nameTop', 'nameSign'], ['serviceTop', 'deptSign'], ['workTop', 'designSign'], ['workTop', 'placeSign']];
+  // "presently working as EXCLUSIVE TEACHER (M.S.KURTHA)":
+  //   Designation = bracket ke bahar ka hissa (EXCLUSIVE TEACHER), Place = bracket ke andar ka naam / school (M.S.KURTHA), bina bracket ke
   function stripBrackets(t) {
     return String(t).replace(/\([^)]*(\)|$)/g, ' ').replace(/\[[^\]]*(\]|$)/g, ' ').replace(/\s{2,}/g, ' ').replace(/^\s+|\s+$/g, '');
   }
-  const SYNC_XFORM = { workTop: stripBrackets };
-  const syncVal = (srcId, text) => SYNC_XFORM[srcId] ? SYNC_XFORM[srcId](text) : text;
+  function bracketInner(t) {
+    const out = [];
+    String(t).replace(/\(([^)]*)(\)|$)|\[([^\]]*)(\]|$)/g, (m, a, c1, b) => { const v = (a != null && a !== '' ? a : (b || '')).trim(); if (v) out.push(v); return m; });
+    return out.join(' ').replace(/\s{2,}/g, ' ').trim();
+  }
+  // Bracket na ho tab bhi: separator (, - @ at in) / school ka naam (M.S., P.S., Primary, Middle, School ...) / pad ke baad ka hissa -> Place
+  const DES_WORD = /(?:TEACHER|HEAD\s*MASTER|HEADMASTER|PRINCIPAL|SHIKSHAK|SHIKSHIKA|\u0936\u093f\u0915\u094d\u0937\u0915|\u0936\u093f\u0915\u094d\u0937\u093f\u0915\u093e|\u092a\u094d\u0930\u0927\u093e\u0928\u093e\u0927\u094d\u092f\u093e\u092a\u0915|\u092a\u094d\u0930\u0927\u093e\u0928\u093e\u091a\u093e\u0930\u094d\u092f|\bHM\b|CLERK)/gi;
+  const SCHOOL_START = /^(.*?)\s+((?:M\.?\s?S\.?|P\.?\s?S\.?|U\.?\s?M\.?\s?S\.?|U\.?\s?S\.?|H\.?\s?S\.?|G\.?\s?M\.?\s?S\.?|G\.?\s?P\.?\s?S\.?|G\.?\s?H\.?\s?S\.?|R\.?\s?M\.?\s?S\.?|GOVT\.?|GOVERNMENT|PRIMARY|MIDDLE|HIGH|UPGRADED|PROJECT|SCHOOL|VIDYALAYA|VIDYALAY)(?!\s*TEACHER)\b.*)$/i;
+  function splitWork(t) {
+    t = String(t).replace(/\s+/g, ' ').trim();
+    if (!t) return { des: '', place: '' };
+    if (/[(\[]/.test(t)) return { des: stripBrackets(t), place: bracketInner(t) };
+    const endsWithDes = x => { const all = Array.from(x.matchAll(DES_WORD)); return all.length && (all[all.length - 1].index + all[all.length - 1][0].length) >= x.trim().length; };
+    let m = t.match(/^(.*?)(?:\s*[,@:]\s*|\s+[-\u2013\u2014]\s+|\s+(?:AT|IN)\s+)(.+)$/i);
+    if (m && m[1].trim() && m[2].trim()) return { des: m[1].trim(), place: m[2].trim() };
+    m = t.match(SCHOOL_START);
+    if (m && m[1].trim() && !endsWithDes(m[2])) return { des: m[1].trim(), place: m[2].trim() };
+    const all = Array.from(t.matchAll(DES_WORD));
+    if (all.length) { const last = all[all.length - 1], end = last.index + last[0].length, tail = t.slice(end).trim(); if (tail) return { des: t.slice(0, end).trim(), place: tail }; }
+    return { des: t, place: '' };
+  }
+  const SYNC_XFORM = { 'workTop>designSign': t => splitWork(t).des, 'workTop>placeSign': t => splitWork(t).place };
+  const syncVal = (srcId, dstId, text) => { const f = SYNC_XFORM[srcId + '>' + dstId]; return f ? f(text) : text; };
   function syncFrom(el) {
     SYNC_PAIRS.forEach(([src, dst]) => {
       const S = document.getElementById(src), D = document.getElementById(dst);
       if (!S || !D) return;
-      if (el === S && D.dataset.touched !== '1') D.textContent = syncVal(src, S.textContent);
+      if (el === S && D.dataset.touched !== '1') D.textContent = syncVal(src, dst, S.textContent);
       if (el === D) D.dataset.touched = D.textContent.trim() ? '1' : '0';
     });
   }
@@ -557,8 +593,11 @@
     SYNC_PAIRS.forEach(([src, dst]) => {
       const S = document.getElementById(src), D = document.getElementById(dst);
       if (!S || !D) return;
-      const want = syncVal(src, S.textContent);
-      if (D.textContent === S.textContent && D.textContent !== want) D.textContent = want;
+      const want = syncVal(src, dst, S.textContent);
+      const cur = D.textContent;
+      // purana saved data (pehle ke niyam se bhara hua) ko naye niyam se theek kar do; khali box bhi bhar do
+      const legacy = [S.textContent, stripBrackets(S.textContent)];
+      if (cur !== want && (!cur.trim() || legacy.includes(cur))) D.textContent = want;
       D.dataset.touched = (D.textContent.trim() && D.textContent !== want) ? '1' : '0';
     });
   }
@@ -855,7 +894,7 @@
 
   // Page 1 - Movable assets (7 rows x 5 columns, har column mein ek hi list)
   const P1 = [
-    L('CASH IN HAND - Rs:-'),
+    L('Rs:-'),
     L(...BANKS.map(b => b + ' - Rs:-'), 'NON-BANKING FINANCIAL COMPANY - Rs:-'),
     L('SHARES - Rs:-', 'MUTUAL FUND - Rs:-', 'BONDS - Rs:-', 'DEBENTURES - Rs:-'),
     L('LIC POLICY - Rs:-', 'POST OFFICE SAVINGS - Rs:-', 'NSC - Rs:-', 'KVP - Rs:-', 'PPF - Rs:-', 'NPS (PRAN) - Rs:-', 'GPF - Rs:-', 'SUKANYA SAMRIDDHI - Rs:-', 'OTHER INSURANCE POLICY - Rs:-'),
@@ -950,12 +989,13 @@
 
   const optMenu = document.getElementById('optMenu');
   let optCell = null, optIdx = -1, optTyped = false, picking = false, optShown = [], optOpenedAt = 0, optMode = 'list';
+  let optSel = new Map(); // list mein chune hue options (har ek ke niche fill-up box)
 
   // base list + user ne jo naam add kiye (wo store mein save rehte hain)
   function customOf(cell) { return (store && store.customOpts && store.customOpts[cell._key]) || []; }
   function getList(cell) { if (cell._fixed) return cell._opts; return cell._opts.concat(customOf(cell).filter(v => !cell._opts.includes(v))); }
 
-  function hideOptMenu() { optMenu.style.display = 'none'; optCell = null; optIdx = -1; optMode = 'list'; }
+  function hideOptMenu() { optMenu.style.display = 'none'; optCell = null; optIdx = -1; optMode = 'list'; optSel = new Map(); }
   function renderOptMenu() {
     if (!optCell) return;
     const typedText = optCell.textContent.trim();
@@ -965,16 +1005,40 @@
     // Option chun kar aage amount/detail likh rahe hain to menu baar-baar na khule
     if (q && !optShown.length && full.some(o => o.trim() && q.startsWith(o.trim().toUpperCase()))) { optMenu.style.display = 'none'; return; }
     const custom = customOf(optCell);
+    const keepScroll = optMenu.scrollTop;
     optMenu.innerHTML = '';
     const head = document.createElement('div'); head.className = 'opt-head';
     const ht = document.createElement('span'); ht.textContent = optCell._fixed ? 'Chunein' : 'Chunein ya khud likhein'; head.appendChild(ht);
     const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'opt-ok'; ok.textContent = 'OK \u2713';
     ok.addEventListener('mousedown', e => e.preventDefault());
-    ok.addEventListener('click', e => { e.stopPropagation(); hideOptMenu(); });
+    if (optSel.size) ok.textContent = 'Bhar dein \u2713 (' + optSel.size + ')';
+    ok.addEventListener('click', e => { e.stopPropagation(); if (optSel.size) commitSel(); else hideOptMenu(); });
+    if (optSel.size > 1) {
+      const un = document.createElement('button'); un.type = 'button'; un.className = 'opt-unsel'; un.textContent = '\u2715 Sab unselect';
+      un.addEventListener('mousedown', e => e.preventDefault());
+      un.addEventListener('click', e => { e.stopPropagation(); optSel = new Map(); renderOptMenu(); });
+      head.appendChild(un);
+    }
     head.appendChild(ok); optMenu.appendChild(head);
+    if (!optCell._fixed && !optTyped) {
+      const have = cellEntries(optCell);
+      if (have.length && !(have.length === 1 && have[0].toUpperCase() === 'NIL')) {
+        const box = document.createElement('div'); box.className = 'opt-have';
+        const lb = document.createElement('div'); lb.className = 'opt-have-lbl'; lb.textContent = 'Cell mein abhi bhara hai (\u2715 se hatayein, naye chunne par ye rahenge aur naya inke baad judega):'; box.appendChild(lb);
+        have.forEach((h, i) => {
+          const chip = document.createElement('span'); chip.className = 'opt-chip';
+          const tx = document.createElement('span'); tx.textContent = h; chip.appendChild(tx);
+          const x = document.createElement('button'); x.type = 'button'; x.textContent = '\u2715'; x.title = 'Ise cell se hatayein';
+          x.addEventListener('mousedown', e => e.preventDefault());
+          x.addEventListener('click', e => { e.stopPropagation(); removeEntry(i); });
+          chip.appendChild(x); box.appendChild(chip);
+        });
+        optMenu.appendChild(box);
+      }
+    }
     optShown.forEach((o, i) => {
       const d = document.createElement('div');
-      d.className = 'opt-item' + (o === 'NIL' ? ' nil' : '') + (i === optIdx ? ' active' : '');
+      d.className = 'opt-item' + (o === 'NIL' ? ' nil' : '') + (i === optIdx ? ' active' : '') + (optSel.has(o) ? ' sel' : '');
       const t = document.createElement('span'); t.textContent = o; d.appendChild(t);
       if (custom.includes(o)) {
         const x = document.createElement('span'); x.className = 'opt-del'; x.textContent = '\u2715'; x.title = 'Is naam ko list se hatayein';
@@ -985,8 +1049,9 @@
       d.addEventListener('mousedown', e => e.preventDefault()); // cell se focus na hate
       d.addEventListener('click', () => chooseOpt(o));
       optMenu.appendChild(d);
+      if (optSel.has(o)) optMenu.appendChild(buildFillPanel(o));
     });
-    if (optCell._fixed) { placeOptMenu(); return; } // Gender / Class: sirf tay options, add nahi
+    if (optCell._fixed) { placeOptMenu(); optMenu.scrollTop = keepScroll; return; } // Gender / Class: sirf tay options, add nahi
     const add = document.createElement('div');
     add.className = 'opt-item opt-add' + (optIdx === optShown.length ? ' active' : '');
     add.textContent = q ? '\u2795 "' + typedText + '" ko list mein add karein' : '\u2795 Naya naam add karein...';
@@ -994,6 +1059,7 @@
     add.addEventListener('click', addCustom);
     optMenu.appendChild(add);
     placeOptMenu();
+    optMenu.scrollTop = keepScroll;
   }
   function isTouchUI() { return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700; }
   function placeOptMenu() {
@@ -1006,7 +1072,7 @@
       const vh = vv ? vv.height : window.innerHeight, off = vv ? vv.offsetTop : 0;
       const offL = vv ? vv.offsetLeft : 0, vw = vv ? vv.width : window.innerWidth;
       optMenu.style.minWidth = '0'; optMenu.style.width = vw + 'px'; optMenu.style.left = offL + 'px';
-      const build = optMode === 'build';
+      const build = optMode === 'build' || optSel.size > 0;
       optMenu.style.maxHeight = Math.max(160, Math.min(vh * (build ? 0.92 : 0.45), build ? 600 : 340)) + 'px';
       const mh = optMenu.offsetHeight, sheetTop = off + vh - mh;
       optMenu.style.top = sheetTop + 'px';
@@ -1026,7 +1092,7 @@
       optMenu.style.top = (top + window.scrollY) + 'px';
     }
   }
-  function showOptMenu(cell) { optCell = cell; optMode = 'list'; optTyped = false; optIdx = -1; optOpenedAt = Date.now(); renderOptMenu(); }
+  function showOptMenu(cell) { if (optCell !== cell || optMenu.style.display !== 'block') optSel = new Map(); optCell = cell; optMode = 'list'; optTyped = false; optIdx = -1; optOpenedAt = Date.now(); renderOptMenu(); }
   function pickOpt(text, cell, noFocus) {
     const c = cell || optCell; if (!c) return;
     picking = true;
@@ -1060,7 +1126,97 @@
   });
   function chooseOpt(o, cell) {
     const c = cell || optCell; if (!c) return;
-    if (c._build && o !== 'NIL') openBuilder(c, o); else pickOpt(o, c);
+    if (o === 'NIL' || c._fixed) { pickOpt(o, c); return; }
+    toggleSel(o);
+  }
+  // ---- Har option ke niche fill-up: jitne chahein option chunein, sabka vivaran bharein, phir ek saath cell mein ----
+  function fillSpec(cell, label) {
+    if (cell._build) return (label === 'GOLD & SILVER' && cell._buildBoth) ? cell._buildBoth : cell._build;
+    const money = /Rs:-\s*$/i.test(label);
+    return { generic: true, money: money, fields: [ money
+      ? { type: 'money', label: 'Rakam (Rs:-)', prefix: '' }
+      : { type: 'text', label: 'Vivaran / Details (jo bharna ho)', prefix: '' } ] };
+  }
+  function toggleSel(label) {
+    if (optSel.has(label)) optSel.delete(label); else optSel.set(label, {});
+    renderOptMenu();
+    if (optSel.has(label)) setTimeout(() => {
+      const f = optMenu.querySelector('.opt-fill[data-label="' + CSS.escape(label) + '"] input');
+      if (f) { f.focus(); f.scrollIntoView({ block: 'nearest' }); }
+    }, 60);
+  }
+  function selText(label, st) {
+    const spec = fillSpec(optCell, label);
+    if (spec.generic) {
+      const v = (st.vals && st.vals[0] || '').trim();
+      if (!v) return label.replace(/\s+$/, '');
+      if (spec.money) return /^\s*Rs:-\s*$/i.test(label) ? fmtMoney(v) : label.replace(/\s*-\s*Rs:-\s*$/i, '') + ' - ' + fmtMoney(v);
+      return label.replace(/\s*-\s*$/, '') + ' - ' + v.toUpperCase();
+    }
+    const parts = spec.noLabel ? [] : [label];
+    spec.fields.forEach((f, i) => {
+      const v = ((st.vals && st.vals[i]) || '').trim(); if (!v) return;
+      if (f.type === 'text') parts.push(f.prefix + v.toUpperCase());
+      else if (f.type === 'measure') parts.push(f.prefix + v + ' ' + ((st.units && st.units[i]) || ''));
+      else parts.push(f.prefix + fmtMoney(v));
+    });
+    return parts.join(', ');
+  }
+  // Cell mein pehle se bhare entries ('; ' se alag) - jodne / hatane ke liye
+  function cellEntries(cell) {
+    return cell.textContent.replace(/\u00A0/g, ' ').split(/\s*;\s*/).map(x => x.trim()).filter(Boolean);
+  }
+  function removeEntry(i) {
+    const c = optCell; if (!c) return;
+    const arr = cellEntries(c); arr.splice(i, 1);
+    picking = true; c.textContent = arr.join('; '); c.dispatchEvent(new Event('input', { bubbles: true })); picking = false;
+    optTyped = false; renderOptMenu();
+  }
+  function commitSel() {
+    if (!optCell || !optSel.size) return;
+    const cell = optCell;
+    const fresh = Array.from(optSel.entries()).map(([label, st]) => selText(label, st));
+    // Pehle se bhare hue entries (agar hain) rehne dein, naye unke baad jod dein
+    const keep = optTyped ? [] : cellEntries(cell).filter(x => x.toUpperCase() !== 'NIL');
+    pickOpt(keep.concat(fresh).join('; '), cell, true);
+  }
+  function buildFillPanel(label) {
+    const spec = fillSpec(optCell, label), st = optSel.get(label);
+    if (!st.vals) { st.vals = spec.fields.map(() => ''); st.units = spec.fields.map(f => f.units ? f.units[0] : ''); }
+    const form = mk('div', 'opt-form opt-fill'); form.dataset.label = label;
+    const inputs = [];
+    spec.fields.forEach((f, i) => {
+      const box = mk('div'); box.appendChild(mk('label', '', f.label));
+      const inp = document.createElement('input'); inp.type = 'text'; inp.value = st.vals[i]; inputs.push(inp);
+      if (f.type === 'money') { inp.inputMode = 'decimal'; inp.placeholder = 'jaise 500000'; }
+      if (f.type === 'measure') { inp.inputMode = 'decimal'; inp.placeholder = 'matra'; }
+      if (f.type === 'text') inp.placeholder = 'yahan likhein';
+      inp.addEventListener('input', () => { st.vals[i] = inp.value; });
+      inp.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); e.stopPropagation();
+        const k = inputs.indexOf(inp); if (k < inputs.length - 1) inputs[k + 1].focus(); else commitSel();
+      });
+      if (f.type === 'measure') {
+        const row = mk('div', 'opt-row'); row.appendChild(inp);
+        const units = mk('div', 'opt-units');
+        f.units.forEach(u => {
+          const b = mk('button', 'opt-unit' + (u === st.units[i] ? ' on' : ''), u); b.type = 'button';
+          b.addEventListener('mousedown', e => e.preventDefault());
+          b.addEventListener('click', e => { e.stopPropagation(); st.units[i] = u; units.querySelectorAll('.opt-unit').forEach(x => x.classList.toggle('on', x === b)); });
+          units.appendChild(b);
+        });
+        row.appendChild(units); box.appendChild(row);
+      } else box.appendChild(inp);
+      form.appendChild(box);
+    });
+    const btns = mk('div', 'opt-btns');
+    const go = mk('button', 'opt-go', 'Cell mein bhar dein \u2713'); go.type = 'button';
+    go.addEventListener('click', e => { e.stopPropagation(); commitSel(); });
+    const un = mk('button', 'opt-unsel', '\u2715 Unselect'); un.type = 'button';
+    un.addEventListener('click', e => { e.stopPropagation(); optSel.delete(label); renderOptMenu(); });
+    btns.appendChild(go); btns.appendChild(un); form.appendChild(btns);
+    return form;
   }
   function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   function openBuilder(cell, label) {
@@ -1244,6 +1400,162 @@
   let fitTimer = null;
   new MutationObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(fitAll, 60); })
     .observe(document.body, { childList: true, characterData: true, subtree: true });
+
+  // ---------- 11) PDF / Photo (page) se data upload -> khali boxes apne aap bhar jayein ----------
+  // PDF mein text ho to seedha padhta hai, scanned PDF / photo ho to OCR (Tesseract) se. Internet chahiye.
+  const PDFJS_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const TESS_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js';
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      if (document.querySelector('script[data-lib="' + src + '"]')) return res();
+      const sc = document.createElement('script'); sc.src = src; sc.dataset.lib = src;
+      sc.onload = () => res(); sc.onerror = () => rej(new Error('Library load nahi hui (internet check karein)'));
+      document.head.appendChild(sc);
+    });
+  }
+  let ocrWorker = null, ocrLabel = '';
+  async function getOcr() {
+    if (ocrWorker) return ocrWorker;
+    busy('OCR tayyar ho raha hai (pehli baar thoda time lagta hai)...');
+    await loadScript(TESS_SRC);
+    ocrWorker = await Tesseract.createWorker('eng', 1, {
+      logger: m => { if (m.status === 'recognizing text') busy(ocrLabel + ' padh raha hoon... ' + Math.round(m.progress * 100) + '%'); }
+    });
+    return ocrWorker;
+  }
+  async function ocrImage(src, label) {
+    ocrLabel = label || 'Photo';
+    const w = await getOcr();
+    const r = await w.recognize(src);
+    return (r && r.data && r.data.text) || '';
+  }
+  function pdfItemsToLines(tc) {
+    const rows = {};
+    tc.items.forEach(it => {
+      if (!it.str || !it.str.trim()) return;
+      const y = Math.round(it.transform[5] / 3);
+      (rows[y] = rows[y] || []).push({ x: it.transform[4], t: it.str });
+    });
+    return Object.keys(rows).map(Number).sort((a, b) => b - a)
+      .map(y => rows[y].sort((a, b) => a.x - b.x).map(o => o.t).join(' ')).join('\n');
+  }
+  async function readPdfText(file) {
+    busy('PDF khol raha hoon...');
+    await loadScript(PDFJS_SRC);
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const n = Math.min(pdf.numPages, 6); let out = '';
+    for (let i = 1; i <= n; i++) {
+      busy('PDF page ' + i + '/' + n + ' padh raha hoon...');
+      const pg = await pdf.getPage(i);
+      let t = pdfItemsToLines(await pg.getTextContent());
+      if (t.replace(/\s/g, '').length < 40) {            // scanned / image wala PDF -> OCR
+        const vp = pg.getViewport({ scale: 2.5 });
+        const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        t = await ocrImage(cv, 'PDF page ' + i + '/' + n);
+      }
+      out += t + '\n';
+    }
+    return out;
+  }
+
+  // ----- text se details nikalna -----
+  const cleanTxt = v => String(v || '').replace(/^[\s:\-\u2013\u2014.=|_]+/, '').replace(/[\s|_]+$/, '').replace(/\s{2,}/g, ' ').trim();
+  const junk = v => !v || /^[\W_]*$/.test(v);
+  const NEXT_LBL = /\s+(?:name|father|husband|designation|department|date of birth|dob|gender|district|cadre|class|school|mobile|pan|aadhaar|place)\b\s*[:=\-\u2013\u2014].*$/i;
+  function labelValue(lines, labelSrc, skip) {
+    const re = new RegExp('(?:^|[^A-Za-z])(?:' + labelSrc + ')\\s*[:\\-\\u2013\\u2014.=]*\\s*(.*)$', 'i');
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i]; if (skip && skip.test(l)) continue;
+      const m = l.match(re); if (!m) continue;
+      let v = cleanTxt(m[1].replace(NEXT_LBL, ''));
+      if (junk(v) && lines[i + 1] && lines[i + 1].length < 60 && !/:/.test(lines[i + 1])) v = cleanTxt(lines[i + 1]);
+      if (!junk(v) && v.length <= 70) return v;
+    }
+    return '';
+  }
+  function extractDetails(text) {
+    const lines = String(text).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const flat = lines.join(' ');
+    const g = (re) => { const m = flat.match(re); return m ? cleanTxt(m[1]) : ''; };
+    const o = {};
+    // 1) Page-1 ka "I, ... son/daughter/wife of ... aged ... years ..." wala vakya
+    o.name = g(/\bI,?\s+(.{2,60}?)\s+son\s*\/?\s*daughter/i);
+    o.father = g(/wife\s+of\.?\s+(.{2,60}?)\s+aged/i);
+    o.age = g(/aged\.*\s*(\d{1,3})\s*years?/i);
+    o.service = g(/belonging\s+to\s+(.{1,60}?)\s+service\s+and/i);
+    o.work = g(/presently\s+working\s+as\s+(.{1,80}?)\s+give\s+herein/i);
+    // 2) Label: value wali lines
+    if (junk(o.name)) o.name = labelValue(lines, "name\\s*of\\s*(?:the\\s*)?(?:employee|teacher|officer|applicant)|employee'?s?\\s*name|teacher'?s?\\s*name|applicant'?s?\\s*name|name|\u0928\u093e\u092e", /father|husband|mother|spouse|school|bank|\u092a\u093f\u0924\u093e|\u092a\u0924\u093f|\u0935\u093f\u0926\u094d\u092f\u093e\u0932\u092f/i);
+    if (junk(o.father)) o.father = labelValue(lines, "father'?s?\\s*(?:/\\s*husband'?s?)?\\s*name|husband'?s?\\s*name|father|husband|\u092a\u093f\u0924\u093e(?:\\s*\u0915\u093e\\s*\u0928\u093e\u092e)?|\u092a\u0924\u093f(?:\\s*\u0915\u093e\\s*\u0928\u093e\u092e)?");
+    o.designation = labelValue(lines, "designation|post|\u092a\u0926\u0928\u093e\u092e");
+    o.dept = labelValue(lines, "department|\u0935\u093f\u092d\u093e\u0917");
+    o.cadre = labelValue(lines, "cadre|\u0938\u0902\u0935\u0930\u094d\u0917");
+    o.district = labelValue(lines, "home\\s*district|\u0917\u0943\u0939\\s*\u091c\u093f\u0932\u093e|district|\u091c\u093f\u0932\u093e");
+    const gp = flat.match(/(?:PRAN|GPF|CPF)[^\d\n]{0,30}?(\d{6,16})/i); o.gpf = gp ? gp[1] : '';
+    const gd = flat.match(/(?:gender|sex|\u0932\u093f\u0902\u0917)\s*[:\-\u2013.]*\s*(male|female|m|f|\u092a\u0941\u0930\u0941\u0937|\u092e\u0939\u093f\u0932\u093e)\b/i);
+    if (gd) { const x = gd[1].toLowerCase(); o.gender = (x === 'f' || x === 'female' || x === '\u092e\u0939\u093f\u0932\u093e') ? 'F' : 'M'; }
+    const cl = flat.match(/class\s*\/?\s*group\s*[:\-\u2013.]*\s*([ABC])\b/i); if (cl) o.cls = cl[1].toUpperCase();
+    let d = flat.match(/(?:date\s*of\s*birth|d\.?\s*o\.?\s*b\.?|\u091c\u0928\u094d\u092e\s*(?:\u0924\u093f\u0925\u093f|\u0924\u093f\u0925\u0940|\u0926\u093f\u0928\u093e\u0902\u0915|\u0915\u0940\s*\u0924\u093f\u0925\u093f))\s*[:\-\u2013.]*\s*(\d{1,2})\s*[\/\-. ]\s*(\d{1,2})\s*[\/\-. ]\s*(\d{4})/i);
+    if (!d) d = flat.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.]((?:19[4-9]\d|200\d))\b/);
+    if (d) o.dob = [d[1].padStart(2, '0'), d[2].padStart(2, '0'), d[3]].join('');
+    Object.keys(o).forEach(k => { if (!o[k] || (typeof o[k] === 'string' && junk(o[k]))) delete o[k]; });
+    return o;
+  }
+  // ----- form ke boxes dhoondhna -----
+  function pdField(lblStart) {
+    const row = Array.from(document.querySelectorAll('.pd-row')).find(r => { const l = r.querySelector('.pd-lbl'); return l && l.textContent.trim().toLowerCase().startsWith(lblStart); });
+    return row ? row.querySelector('.fill-blank') : null;
+  }
+  function fillBox(el, val) {            // sirf khali box bharta hai, pehle se likha text nahi badalta
+    if (!el || !val || el.textContent.trim()) return false;
+    el.textContent = val; syncFrom(el); return true;
+  }
+  function applyDetails(o) {
+    const done = [];
+    const U = v => String(v).toUpperCase();
+    const intro = document.querySelectorAll('.intro-para .fill-blank');
+    const sigSpans = document.querySelectorAll('.sig-right .fill-blank');
+    const F = (label, el, val) => { if (fillBox(el, val)) done.push(label); };
+    if (o.name) F('Name', document.getElementById('nameTop'), U(o.name));
+    if (o.father) F('Father/Husband', intro[1], U(o.father));
+    if (o.service) F('Service', document.getElementById('serviceTop'), U(o.service));
+    if (o.work || o.designation) F('Working as', document.getElementById('workTop'), U(o.work || o.designation));
+    if (o.designation) F('Designation', sigSpans[1], U(o.designation));
+    if (o.dept) F('Department', document.getElementById('deptSign'), U(o.dept));
+    if (o.gpf) F('GPF/CPF/PRAN', pdField('gpf'), o.gpf);
+    if (o.gender) F('Gender', pdField('gender'), o.gender);
+    if (o.cls) F('Class/Group', pdField('class'), o.cls);
+    if (o.cadre) F('Cadre', pdField('cadre'), U(o.cadre));
+    if (o.district) F('Home District', pdField('home district'), U(o.district));
+    if (o.dob && !dobValue().length) { o.dob.split('').forEach((c, i) => { if (dobBoxes[i]) dobBoxes[i].textContent = c; }); dobChanged(); done.push('Date of Birth'); }
+    if (o.age && /^\d{1,3}$/.test(o.age)) F('Age', document.getElementById('ageField'), o.age);
+    fitAll(); scheduleSave();
+    return done;
+  }
+  async function importFiles(input) {
+    const files = Array.from(input.files || []); input.value = '';
+    if (!files.length) return;
+    try {
+      let text = '';
+      for (const f of files) {
+        if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) text += '\n' + await readPdfText(f);
+        else text += '\n' + await ocrImage(f, 'Photo');
+      }
+      if (ocrWorker) { try { await ocrWorker.terminate(); } catch (e) {} ocrWorker = null; }
+      busy('');
+      const found = extractDetails(text);
+      const done = applyDetails(found);
+      if (done.length) alert('Auto Fill ho gaya (' + done.length + ' box):\n\n' + done.join(', ') + '\n\nKripya ek baar check kar lein. Jo box pehle se bhare the unhe nahi badla gaya.');
+      else alert('Is file se koi detail pehchaan nahi payi (ya box pehle se bhare hain).\n\nTip: saaf photo / text wala PDF upload karein jisme "Name", "Date of Birth", "Designation" jaise label ke saath data likha ho.');
+    } catch (e) {
+      if (ocrWorker) { try { await ocrWorker.terminate(); } catch (x) {} ocrWorker = null; }
+      busy('');
+      alert('File padhne mein dikkat: ' + (e && e.message ? e.message : e) + '\n\n(PDF/OCR library internet se aati hai - internet chalu hai?)');
+    }
+  }
 
   // ---------- Start ----------
   loadStore();
