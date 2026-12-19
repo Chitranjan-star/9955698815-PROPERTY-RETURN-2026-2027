@@ -987,6 +987,12 @@
     if (el) { el._opts = list; el._key = 'fixed-' + type; el._fixed = true; el.dataset.opts = '1'; }
   });
 
+  // "belonging to ____ service" aur Cadre: seedhi list (EDUCATION DEPARTMENT) + khud ka naam add kar sakte hain
+  const CADRE_LIST = ['ASSISTANT TEACHER', 'THE ELEMENTARY SCHOOL HEAD TEACHER CADRE', 'THE BIHAR STATE SCHOOL EXCLUSIVE TEACHER', 'BIHAR STATE SCHOOL TEACHER', 'EDUCATION DEPARTMENT'];
+  [[document.getElementById('serviceTop'), 'plain-service', ['EDUCATION DEPARTMENT']], [pdField('cadre'), 'plain-cadre', CADRE_LIST]].forEach(([el, key, list]) => {
+    if (el) { el._opts = list; el._key = key; el._plain = true; el.dataset.opts = '1'; }
+  });
+
   const optMenu = document.getElementById('optMenu');
   let optCell = null, optIdx = -1, optTyped = false, picking = false, optShown = [], optOpenedAt = 0, optMode = 'list';
   let optSel = new Map(); // list mein chune hue options (har ek ke niche fill-up box)
@@ -1020,7 +1026,7 @@
       head.appendChild(un);
     }
     head.appendChild(ok); optMenu.appendChild(head);
-    if (!optCell._fixed && !optTyped) {
+    if (!optCell._fixed && !optCell._plain && !optTyped) {
       const have = cellEntries(optCell);
       if (have.length && !(have.length === 1 && have[0].toUpperCase() === 'NIL')) {
         const box = document.createElement('div'); box.className = 'opt-have';
@@ -1126,7 +1132,7 @@
   });
   function chooseOpt(o, cell) {
     const c = cell || optCell; if (!c) return;
-    if (o === 'NIL' || c._fixed) { pickOpt(o, c); return; }
+    if (o === 'NIL' || c._fixed || c._plain) { pickOpt(o, c); return; }
     toggleSel(o);
   }
   // ---- Har option ke niche fill-up: jitne chahein option chunein, sabka vivaran bharein, phir ek saath cell mein ----
@@ -1287,7 +1293,7 @@
     if (!name) return;
     name = name.toUpperCase().replace(/\s+/g, ' ');
     // Agar is list ke saare options " - RS. " par khatam hote hain to wahi lagaa dein
-    const suf = c._opts.slice(1).every(o => o.endsWith(' - Rs:-')) ? ' - Rs:-' : '';
+    const suf = (!c._plain && c._opts.slice(1).every(o => o.endsWith(' - Rs:-'))) ? ' - Rs:-' : '';
     if (suf && !/RS\s*[.:]-?\s*$/i.test(name)) name += suf;
     const exists = getList(c).some(o => o.trim().toUpperCase() === name.trim().toUpperCase());
     if (!exists) {
